@@ -20,4 +20,6 @@
 
 ## 签发与反馈
 
-`legible_labels` 是最终列表，`selection` 是给公共展厅数字资料员的业务摘要。`rejected` 给出过滤原因汇总，未授权条目不参与候选统计。`binding` 记录目录、词典、限制和观测版本。上游换版后旧回执返回 `edition_changed`，客户端以新请求编号重新查询。反馈字段为 `request_id, action_id, kind, item_id, note`，同一 `action_id` 可安全重试。
+`legible_labels` 是最终列表，`selection` 是给公共展厅数字资料员的业务摘要。`rejected` 给出过滤原因汇总，未授权条目不参与候选统计。`binding` 记录目录、词典、限制和观测版本，其中目录条目附校样内容键 `proof`（只看可见条目内容，不含来源游标，回滚同内容即同键）。上游换版后旧回执返回 `edition_changed`，客户端以新请求编号重新查询。反馈字段为 `request_id, action_id, kind, item_id, note`，同一 `action_id` 可安全重试。
+
+反馈只按原回执核对：条目须出自该回执，`zero_results` 须对应空结果回执，反馈时间不早于签发时刻。换版后迟到的旧版反馈照常记录，归属该回执的校样内容键。检索时 `located` 与 `unreadable` 只统计与当前校样同键且仍在 `event_horizon` 内的事件：旧版记录不计入新版，回滚恢复旧内容后同键记录重新影响排位。`zero_results` 触发大字号优先；仅凭签发新版不解除，窗口内出现晚于全部未确认 `zero_results` 的 `located` 定位确认才恢复常规排序。`details.print_priority` 与 `details.edition_feedback` 给出该次判定的依据。

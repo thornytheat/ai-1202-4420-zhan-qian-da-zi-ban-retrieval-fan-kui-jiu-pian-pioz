@@ -12,7 +12,7 @@
 | M4 候选发现 | 在可见条目上构建倒排表，结合当前业务的第二个候选来源。 | labels | `src/largelabel/label_passages/contracts.py` `src/largelabel/label_passages/matching.py` `src/largelabel/label_passages/service.py` | `tests/test_label_passages.py` |
 | M5 特征兼容 | 按采样和到达双时点读取阅读完成率，并提供明确的目录兜底。 | observations | `src/largelabel/reading_feedback/contracts.py` `src/largelabel/reading_feedback/history.py` `src/largelabel/reading_feedback/service.py` | `tests/test_reading_feedback.py` |
 | M6 业务裁决 | 按照目录、匹配证据和实测信号编排收到无结果反馈后可追踪的展签定位。 | labels | `src/largelabel/format_placement/contracts.py` `src/largelabel/format_placement/selection.py` `src/largelabel/format_placement/service.py` | `tests/test_format_placement.py` |
-| M7 签发和回读 | 生成收到无结果反馈后可追踪的展签定位的可追溯摘要，根据实时生效版本校验反馈与回读。 | receipt、feedback | `src/largelabel/label_wayfinding/contracts.py` `src/largelabel/label_wayfinding/audit.py` `src/largelabel/label_wayfinding/service.py` | `tests/test_label_wayfinding.py` |
+| M7 签发和回读 | 生成收到无结果反馈后可追踪的展签定位的可追溯摘要，回读按实时生效版本校验，反馈按原回执核对并归属校样内容键。 | receipt、feedback | `src/largelabel/label_wayfinding/contracts.py` `src/largelabel/label_wayfinding/audit.py` `src/largelabel/label_wayfinding/service.py` | `tests/test_label_wayfinding.py` |
 
 ## 边界与回归验证
 
@@ -28,5 +28,8 @@
 | TRAP-50 | 两个通道原始分数尺度不同 | 原始分值较大的路线盖过其他候选 | 按名次融合并用固定输入对账 | `src/largelabel/label_passages/matching.py` | `tests/test_label_passages.py::TestRecall::test_reciprocal_rank_resists_raw_score_scale` |
 | TRAP-53 | 无关的长查询和当前请求混跑 | 跨请求状态影响当前分数 | 每个查询用自己的词集合与上下文 | `src/largelabel/label_passages/service.py` | `tests/test_label_passages.py::TestRecall::test_prior_query_does_not_change_scores_for_current_request` |
 | TRAP-54 | 更新词典、目录或权限后继续使用旧回执 | 新版本仍返回旧候选或旧证据 | 为索引键和回执绑定上游版本 | `src/largelabel/label_wayfinding/audit.py` | `tests/test_label_wayfinding.py::TestReceipt::test_stale_receipt_rejected_even_on_repeat` |
+| TRAP-55 | 换版后迟到的旧版反馈 | 旧版记录被拒丢失，或算到新版头上 | 按原回执核对并归属该校样内容键，逐项反馈只统计同键事件 | `src/largelabel/label_wayfinding/service.py` `src/largelabel/format_placement/selection.py` | `tests/test_label_wayfinding.py::TestReceipt::test_late_feedback_is_recorded_under_the_original_proof` |
+| TRAP-56 | 查无结果后大字号优先的解除时机 | 仅凭签发解除推回未修好展签，或一直等待压住已修好结果 | 窗口内晚于全部未确认 zero_results 的 located 确认才恢复常规排序 | `src/largelabel/format_placement/selection.py` | `tests/test_label_wayfinding.py::TestReceipt::test_large_print_priority_waits_for_location_confirmation` |
+| TRAP-57 | 回滚旧校样后的反馈归属 | 旧校样仍在有效期的无法辨识反馈丢失 | 校样内容键忽略来源游标，回滚同内容即同键，有效期内事件重新生效 | `src/largelabel/tour_editions/changes.py` | `tests/test_label_wayfinding.py::TestReceipt::test_rollback_reactivates_proof_scoped_unreadable` |
 
 版本、金额和数量均以响应中的来源数据复核。单候选倒排分数与解析式对账，放大一路分数后名次融合结果须保持稳定。

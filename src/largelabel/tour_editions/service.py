@@ -1,6 +1,6 @@
 from ..read_catalog import SnapshotReaders
 from ..storage import Problem, key, whole
-from .changes import consolidate, restore_heads, visible_entries
+from .changes import consolidate, proof_key, restore_heads, visible_entries
 
 
 class TourEditionsCatalog:
@@ -57,4 +57,5 @@ class TourEditionsCatalog:
 
     def at(self, exhibit_register_transaction, at):
         exhibit_register_version = exhibit_register_transaction.edition('catalog', at=at)
-        return exhibit_register_version.marker, self.snapshots.load(exhibit_register_version)
+        marker = exhibit_register_version.marker | {'proof': proof_key(exhibit_register_version.value)}
+        return marker, self.snapshots.load(exhibit_register_version)

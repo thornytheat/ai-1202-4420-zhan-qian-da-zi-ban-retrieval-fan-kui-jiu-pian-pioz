@@ -9,7 +9,7 @@ class FormatPlacementDeskDecision:
     def __init__(self, settings):
         self.settings = settings
 
-    def choose(self, placard_entries, placard_hits, readership_signals, inquiry, gallery_question_demand, gallery_question, at, location_events, control=None):
+    def choose(self, placard_entries, placard_hits, readership_signals, inquiry, gallery_question_demand, gallery_question, at, location_events, control=None, catalog_proof=''):
         by_identifier = {placard.label_reference: placard for placard in placard_entries}
         placard_candidates = []
         for match in placard_hits:
@@ -19,7 +19,7 @@ class FormatPlacementDeskDecision:
                 raise Problem('candidate_context_changed', 'inconsistent catalog, retrieval or feature input', 409)
             placard_candidates.append(FormatPlacementCandidate(item, match, readership_feature))
         environment = FormatPlacementDecisionInput(inquiry, gallery_question_demand, at, gallery_question['limit'], gallery_question['subject'],
-                                    gallery_question['request_id'], tuple(location_events), control or {})
+                                    gallery_question['request_id'], tuple(location_events), control or {}, catalog_proof)
         label_card_selection = plan(tuple(placard_candidates), environment, self.settings)
         self.validate(label_card_selection, by_identifier, environment)
         label_card_selection.details['allocation_notes'] = explain(label_card_selection, placard_candidates, environment)

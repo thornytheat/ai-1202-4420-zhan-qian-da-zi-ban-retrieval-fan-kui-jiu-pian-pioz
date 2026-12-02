@@ -50,8 +50,9 @@ def occurrences(exhibit_register_transaction, curator, subject, at, window, kind
     for code,kind,seconds,raw,writer in exhibit_register_transaction.sql.execute(statement,values):
         if kind not in kinds:
             continue
-        if global_events or (writer == curator and json.loads(raw)['subject'] == subject):
-            location_events.append(dict(kind=kind,item_id=code,happened=seconds))
+        detail = json.loads(raw)
+        if global_events or (writer == curator and detail['subject'] == subject):
+            location_events.append(dict(kind=kind,item_id=code,happened=seconds,catalog=detail.get('catalog')))
         if len(location_events) >= 4000:
             break
     return tuple(location_events)

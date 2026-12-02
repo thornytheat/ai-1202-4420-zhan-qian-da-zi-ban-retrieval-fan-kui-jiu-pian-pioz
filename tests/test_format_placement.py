@@ -53,6 +53,37 @@ class TestDecision(unittest.TestCase):
         self.assertEqual(first.lines[0].candidate.label_reference,self.candidates[2].label_reference)
         self.assertEqual(first.details['previous_zero_results'],1)
 
+    def test_located_confirmation_restores_regular_ranking(self):
+        events = ({'item_id':'','kind':'zero_results','happened':10,'catalog':'proof-a'},
+                  {'item_id':self.candidates[2].label_reference,'kind':'located','happened':12,'catalog':'proof-a'})
+        result = self.decide(view=replace(self.view,events=events,catalog_proof='proof-a'))
+        state = result.details['print_priority']
+        self.assertFalse(state['active'])
+        self.assertEqual(state['basis'],'located_confirmed')
+        self.assertEqual(state['confirming_locations'],1)
+        self.assertEqual(result.lines[0].reason,'readable_label')
+        self.assertEqual(result.lines[0].candidate.label_reference,self.candidates[2].label_reference)
+
+    def test_zero_results_outlives_issuance_until_confirmed(self):
+        events = ({'item_id':'','kind':'zero_results','happened':10,'catalog':'proof-old'},)
+        result = self.decide(view=replace(self.view,events=events,catalog_proof='proof-new'))
+        state = result.details['print_priority']
+        self.assertTrue(state['active'])
+        self.assertEqual(state['basis'],'zero_results_unconfirmed')
+        self.assertEqual(state['pending_zero_results'],1)
+        self.assertEqual(result.lines[0].reason,'larger_format_priority')
+        self.assertEqual(result.lines[0].candidate.label_reference,self.candidates[2].label_reference)
+
+    def test_item_feedback_follows_its_own_proof(self):
+        west = self.candidates[2].label_reference
+        other = ({'item_id':west,'kind':'unreadable','happened':9,'catalog':'proof-old'},)
+        foreign = self.decide(view=replace(self.view,events=other,catalog_proof='proof-new'))
+        self.assertEqual(foreign.details['edition_feedback']['unreadable'],0)
+        self.assertEqual(foreign.lines[0].candidate.label_reference,west)
+        own = self.decide(view=replace(self.view,events=other,catalog_proof='proof-old'))
+        self.assertEqual(own.details['edition_feedback']['unreadable'],1)
+        self.assertNotEqual(own.lines[0].candidate.label_reference,west)
+
     def test_explanation_tracks_the_returned_items(self):
         result = self.decide()
         documents = result.describe()['items']

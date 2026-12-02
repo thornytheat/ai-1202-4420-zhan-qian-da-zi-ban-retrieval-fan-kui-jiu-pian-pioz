@@ -49,19 +49,55 @@ def plan(placard_candidates, view, settings):
     return decide(placard_candidates, view, settings)
 
 
+def proof_scoped(events, current):
+    # Only feedback recorded under the same proof content shapes per-item
+    # standing; events without a recorded proof predate scoping and still apply.
+    return [event for event in events if not event.get('catalog') or not current or event['catalog'] == current]
+
+
+def recovery_state(events, settings):
+    # Large-print priority is a reader-session state: it is not lifted by a new
+    # proof alone, only by a located confirmation newer than every pending
+    # zero_results report inside the event horizon.
+    relevant = sorted((event for event in events if event['kind'] in ('zero_results', 'located')),
+                      key=lambda event: event.get('happened', 0), reverse=True)
+    pending = 0
+    confirmations = 0
+    for event in relevant:
+        if event['kind'] == 'zero_results' and not confirmations:
+            pending += 1
+        elif event['kind'] == 'located' and not pending:
+            confirmations += 1
+        else:
+            break
+    if not any(event['kind'] == 'zero_results' for event in relevant):
+        basis = 'no_recent_zero_results'
+    elif pending:
+        basis = 'zero_results_unconfirmed'
+    else:
+        basis = 'located_confirmed'
+    return {'active': bool(pending), 'basis': basis, 'pending_zero_results': pending,
+            'confirming_locations': confirmations, 'horizon_seconds': settings['event_horizon']}
+
+
 def decide(placard_candidates, view, settings):
-    negatives = Counter(exhibit_register_row['item_id'] for exhibit_register_row in view.events if exhibit_register_row['kind'] == 'unreadable')
-    positives = Counter(exhibit_register_row['item_id'] for exhibit_register_row in view.events if exhibit_register_row['kind'] == 'located')
-    failed = sum(exhibit_register_row['kind'] == 'zero_results' for exhibit_register_row in view.events)
+    current = view.catalog_proof
+    scoped = proof_scoped(view.events, current)
+    negatives = Counter(exhibit_register_row['item_id'] for exhibit_register_row in scoped if exhibit_register_row['kind'] == 'unreadable')
+    positives = Counter(exhibit_register_row['item_id'] for exhibit_register_row in scoped if exhibit_register_row['kind'] == 'located')
+    recovery = recovery_state(view.events, settings)
     def utility(item):
         choice = item.label_reference
         preference = (3 + positives[choice]) / (6 + positives[choice] + negatives[choice])
-        return (-preference, -item.entry.print_size_pt if failed else -item.feature.value, -item.match.coverage)
+        return (-preference, -item.entry.print_size_pt if recovery['active'] else -item.feature.value, -item.match.coverage)
 
     ranking = ordered(placard_candidates, utility)
-    label_card_issued = placed(ranking, view.limit, 1, 'larger_format_priority' if failed else 'readable_label')
+    label_card_issued = placed(ranking, view.limit, 1, 'larger_format_priority' if recovery['active'] else 'readable_label')
     return FormatPlacementDecision(label_card_issued, 'legible_label_found', details={'feedback_revision': len(view.events),
-                    'previous_zero_results': failed})
+                    'previous_zero_results': sum(event['kind'] == 'zero_results' for event in view.events),
+                    'print_priority': recovery,
+                    'edition_feedback': {'located': sum(positives.values()), 'unreadable': sum(negatives.values()),
+                                         'catalog_proof': current or None}})
 
 
 def explain(plan, placard_candidates, view):

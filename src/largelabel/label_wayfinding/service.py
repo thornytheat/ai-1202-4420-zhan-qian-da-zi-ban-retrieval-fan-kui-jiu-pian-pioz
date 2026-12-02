@@ -28,6 +28,14 @@ class LabelWayfindingReceipts:
             raise Problem('receipt_missing', 'no receipt for the current reader', 404)
         return verified(stored[1], editions)
 
+    def recorded(self, exhibit_register_transaction, curator, request_id):
+        # Feedback is checked against the original receipt itself, so a report
+        # about a superseded proof stays acceptable after editions move on.
+        stored = exhibit_register_transaction.receipt(curator, request_id)
+        if stored is None:
+            raise Problem('receipt_missing', 'no receipt for the current reader', 404)
+        return stored[1]
+
     def write(self, exhibit_register_transaction, curator, gallery_question, digest, gallery_question_terms, placard_hits, access_label_review, label_card, binding):
         large_print_result = assemble(gallery_question, gallery_question_terms, placard_hits, access_label_review, label_card, binding, outcome_view)
         exhibit_register_transaction.save_receipt(curator, gallery_question['request_id'], digest, large_print_result)
@@ -51,7 +59,7 @@ class LabelWayfindingReceipts:
         return occurrences(exhibit_register_transaction, curator, subject, at, self.settings['event_horizon'], self.settings['actions'],
                            self.settings['shared_history'])
 
-    def feedback(self, exhibit_register_transaction, curator, raw, time, editions, recheck):
+    def feedback(self, exhibit_register_transaction, curator, raw, time):
         action = LabelWayfindingAction.read(raw)
         if self.settings['shared_history'] and curator not in self.settings['feedback_authorities']:
             raise Problem('feedback_authority_required', 'shared attendance requires staff', 403)
@@ -63,12 +71,15 @@ class LabelWayfindingReceipts:
             if json.loads(exhibit_register_previous['extra'])['signature'] != signature:
                 raise Problem('action_conflict', action.action_id, 409)
             return {'action_id': action.action_id, 'recorded_at': exhibit_register_previous['happened'], 'duplicate': True}
-        answer = recheck(self.retrieve(exhibit_register_transaction, curator, action.request_id, editions))
+        answer = self.recorded(exhibit_register_transaction, curator, action.request_id)
         if time < answer['as_of']:
             raise Problem('early_feedback', 'feedback cannot precede the decision')
         glyph_size_target = event_target(answer, action.item_id, action.kind)
+        catalog = answer['binding']['query_editions']['catalog']
         routing = answer['details'].get('routing', {})
         exhibit_register_transaction.save_action(curator, action.action_id, action.request_id, glyph_size_target, action.kind, time,
                        {'signature': signature, 'subject': answer['subject'], 'note': action.note,
-                        'variant': routing.get('variant'), 'experiment': routing.get('name')})
+                        'variant': routing.get('variant'), 'experiment': routing.get('name'),
+                        'catalog': catalog.get('proof') or catalog.get('digest'),
+                        'catalog_generation': catalog.get('generation')})
         return {'action_id': action.action_id, 'recorded_at': time, 'duplicate': False}

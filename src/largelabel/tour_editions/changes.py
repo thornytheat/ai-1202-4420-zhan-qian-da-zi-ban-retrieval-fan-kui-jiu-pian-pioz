@@ -1,8 +1,15 @@
 from collections import Counter, defaultdict
 from dataclasses import asdict
 
-from ..storage import Problem, as_object, key, many, whole
+from ..storage import Problem, as_object, fingerprint, key, many, whole
 from .contracts import TourEditionsChange, TourEditionsEntry
+
+
+def proof_key(value):
+    # The proof key covers only visible entry content, not source cursors, so a
+    # restored generation shares the key of the proof it brings back.
+    visible = {placard_ref: item['entry'] for placard_ref, item in sorted((value or {}).items()) if item['entry'] is not None}
+    return fingerprint(visible)
 
 
 def change_feed(exhibit_register_rows):

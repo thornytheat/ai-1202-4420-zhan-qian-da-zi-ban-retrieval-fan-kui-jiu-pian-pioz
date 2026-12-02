@@ -49,3 +49,4 @@ class FormatPlacementDecisionInput:
     as_of_receipt: str
     events: tuple[dict, ...]
     control: dict
+    catalog_proof: str = ''

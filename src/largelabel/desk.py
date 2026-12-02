@@ -124,7 +124,8 @@ class LabelsDesk:
         location_events = self.receipts.history(exhibit_register_transaction, gallery_question_demand.actor, gallery_question['subject'], when)
         trial = self.experiments
         control = trial.assignment(exhibit_register_transaction, gallery_question, gallery_question_demand, when, now) if trial else None
-        picked = self.decider.choose(placard_entries,recall.matches,values,words,gallery_question_demand,gallery_question,when,location_events,control)
+        picked = self.decider.choose(placard_entries,recall.matches,values,words,gallery_question_demand,gallery_question,when,location_events,control,
+                                     catalog_proof=revisions['catalog'].get('proof',''))
         if trial and picked.lines:
             revisions['experiments'] = live['experiments']
             trial.log_display(exhibit_register_transaction,control,picked.details['routing'],now)
@@ -140,6 +141,4 @@ class LabelsDesk:
 
     def feedback(self, curator, label_card_form):
         with self.ledger.transaction(writing=True) as exhibit_register_transaction:
-            now = self.clock()
-            return self.receipts.feedback(exhibit_register_transaction, curator, label_card_form, now, self._live(exhibit_register_transaction, now),
-                                          lambda large_print_result: self.receipts.recheck(exhibit_register_transaction, large_print_result, curator, now, self.catalog, self.policies))
+            return self.receipts.feedback(exhibit_register_transaction, curator, label_card_form, self.clock())

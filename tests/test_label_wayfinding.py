@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import unittest
 
 from largelabel.desk import LabelsDesk
@@ -74,3 +75,61 @@ class TestReceipt(unittest.TestCase):
         with self.assertRaises(Problem) as foreign:
             self.request(request_id='round-three', subject='different-subject', text='那个', from_request='first-look')
         self.assertEqual(foreign.exception.code,'invalid_conversation')
+
+    def test_late_feedback_is_recorded_under_the_original_proof(self):
+        first = self.request()
+        target = first['legible_labels'][0]['identifier']
+        proof = first['binding']['query_editions']['catalog']['proof']
+        self.desk.feedback(self.actor, dict(request_id='first-look',action_id='blur-early',item_id=target,kind='unreadable'))
+        follow_changes(self.desk, load_scenario(True))
+        self.now = load_scenario(True)['query']['at']
+        late = self.desk.feedback(self.actor, dict(request_id='first-look',action_id='blur-late',item_id=target,kind='unreadable'))
+        self.assertFalse(late['duplicate'])
+        with self.desk.ledger.transaction() as tx:
+            rows = tx.sql.execute('SELECT extra FROM actions ORDER BY action_id').fetchall()
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            detail = json.loads(row[0])
+            self.assertEqual(detail['catalog'], proof)
+            self.assertEqual(detail['catalog_generation'], 1)
+        current = self.request(request_id='after-feed', at=self.now)
+        self.assertEqual(current['binding']['query_editions']['catalog']['generation'], 2)
+        self.assertNotEqual(current['binding']['query_editions']['catalog']['proof'], proof)
+        self.assertEqual(current['details']['edition_feedback']['unreadable'], 0)
+
+    def test_rollback_reactivates_proof_scoped_unreadable(self):
+        first = self.request()
+        target = first['legible_labels'][0]['identifier']
+        proof = first['binding']['query_editions']['catalog']['proof']
+        self.desk.feedback(self.actor, dict(request_id='first-look',action_id='blur-early',item_id=target,kind='unreadable'))
+        follow_changes(self.desk, load_scenario(True))
+        self.now = load_scenario(True)['query']['at']
+        self.desk.manage('restore', {'target_generation':1,'expected_generation':2,'effective_at':self.now + 1})
+        self.now += 1
+        restored = self.request(request_id='after-restore', at=self.now)
+        catalog = restored['binding']['query_editions']['catalog']
+        self.assertEqual(catalog['generation'], 3)
+        self.assertEqual(catalog['proof'], proof)
+        self.assertEqual(restored['details']['edition_feedback']['unreadable'], 1)
+
+    def test_large_print_priority_waits_for_location_confirmation(self):
+        miss = self.request(request_id='miss-one', text='青铜爵杯铭文')
+        self.assertEqual(miss['legible_labels'], [])
+        self.desk.feedback(self.actor, dict(request_id='miss-one',action_id='nothing-found',kind='zero_results'))
+        hit = self.request(request_id='hit-one')
+        self.assertEqual(hit['legible_labels'][0]['reason'], 'larger_format_priority')
+        self.assertEqual(hit['details']['print_priority']['basis'], 'zero_results_unconfirmed')
+        follow_changes(self.desk, load_scenario(True))
+        self.now = load_scenario(True)['query']['at']
+        issued = self.request(request_id='hit-two', at=self.now)
+        self.assertEqual(issued['binding']['query_editions']['catalog']['generation'], 2)
+        self.assertTrue(issued['details']['print_priority']['active'])
+        target = issued['legible_labels'][0]['identifier']
+        self.desk.feedback(self.actor, dict(request_id='hit-two',action_id='found-it',item_id=target,kind='located'))
+        recovered = self.request(request_id='hit-three', at=self.now)
+        state = recovered['details']['print_priority']
+        self.assertFalse(state['active'])
+        self.assertEqual(state['basis'], 'located_confirmed')
+        self.assertEqual(state['confirming_locations'], 1)
+        self.assertEqual(recovered['legible_labels'][0]['reason'], 'readable_label')
+
